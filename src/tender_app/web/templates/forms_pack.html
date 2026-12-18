@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Auto-Filled Forms Pack — TenderFlow AI</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex; align-items:center; gap:0.7rem; flex-wrap:wrap;">
+      <a href="/tenders/{{ tender.id }}">&larr; Back to Review</a>
+      <strong>Auto-Filled Bidding Forms Pack</strong>
+    </div>
+    <div class="topbar-meta">
+      <a class="btn btn-sm" href="/company">Edit Company Profile</a>
+      <a class="btn btn-sm btn-ok" href="/tenders/{{ tender.id }}/forms-pack.zip">Download Draft Pack (.zip)</a>
+    </div>
+  </header>
+
+  <main class="container" style="display:flex; flex-direction:column; gap:1rem;">
+    <section class="card">
+      <h2 style="margin-top:0;">Included Draft Word Forms (4 .docx files)</h2>
+      <ul>
+        <li><strong>01_Letter_of_Bid_Draft.docx</strong> — formal Letter of Bid shell with IFB, purchaser, validity, and bid security pre-filled</li>
+        <li><strong>02_Bank_Bid_Security_Request_Draft.docx</strong> — request letter to your issuing bank for the Bid Security guarantee</li>
+        <li><strong>03_Eligibility_and_Non_Blacklisting_Declaration.docx</strong> — statutory PPA/PPR eligibility &amp; non-blacklisting declaration</li>
+        <li><strong>04_Power_of_Attorney_Draft.docx</strong> — draft Power of Attorney template referencing contract &amp; IFB details</li>
+      </ul>
+      <p class="muted">Any missing value is marked explicitly with <code>[VERIFY: ...]</code> so nothing is ever invented or assumed.</p>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Values Used for Pre-Fill ({{ missing_keys|length }} missing)</h2>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Field</th>
+              <th>Value Inserted</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for k, v in values.items() %}
+            <tr>
+              <th><code>{{ k }}</code></th>
+              <td>{{ v }}</td>
+              <td>
+                {% if k in missing_keys %}
+                <span class="badge badge-warning">Needs Verify</span>
+                {% else %}
+                <span class="badge badge-verified">Auto-Filled</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

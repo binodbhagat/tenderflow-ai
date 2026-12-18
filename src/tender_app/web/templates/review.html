@@ -1,0 +1,693 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ tender.title }} — TenderFlow AI Review</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
+</head>
+<body>
+  {% set status_labels = {'has_conflicts': 'Has Conflicts', 'needs_review': 'Needs Review', 'verified': 'Verified', 'pending': 'Pending'} %}
+  {% set cat_labels = {'goods': 'Goods NCB', 'works_plant': 'Works / Plant NCB', 'unknown': 'Unknown'} %}
+  {% set reg_labels = {'average_bid_2083': 'Average Bid (2083)', 'legacy_lowest_evaluated': 'Lowest Evaluated', 'unknown': 'Regime Unknown'} %}
+  <header class="topbar">
+    <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+      <a href="/">&larr; Dashboard</a>
+      <strong>{{ tender.title }}</strong>
+      {% if tender.ifb_number %}<span class="muted" style="color:#cfd9e3;">({{ tender.ifb_number }})</span>{% endif %}
+      <span id="review-status-badge" class="badge badge-{{ tender.review_status }}">{{ status_labels.get(tender.review_status, tender.review_status) }}</span>
+      <span class="muted" style="color:#cfd9e3;">v{{ tender.current_version }} &middot; {{ cat_labels.get(tender.procurement_category, tender.procurement_category) }} &middot; {{ reg_labels.get(tender.regime, tender.regime) }}</span>
+    </div>
+    <div class="topbar-meta">
+      <a class="btn btn-sm" href="/calendar?tender_id={{ tender.id }}">Calendar</a>
+      <a class="btn btn-sm" href="/tenders/{{ tender.id }}/clarification">Clarification</a>
+      <a class="btn btn-sm" href="/tenders/{{ tender.id }}/forms-pack">Forms Pack</a>
+      <a class="btn btn-sm" href="/tenders/{{ tender.id }}/simulator">Simulator</a>
+      <a class="btn btn-sm" href="/company">Company Profile</a>
+      <div id="status-toast" class="status-toast" role="status" aria-live="polite" hidden></div>
+      <form action="/tenders/{{ tender.id }}/reprocess" method="POST" style="margin:0;">
+        <button type="submit" class="btn btn-sm">Reprocess</button>
+      </form>
+      <form action="/tenders/{{ tender.id }}/audit" method="POST" style="margin:0;">
+        <button type="submit" class="btn btn-sm">Re-run Audit</button>
+      </form>
+      <a class="btn btn-sm btn-ok" href="/tenders/{{ tender.id }}/export.xlsx">Download Excel (.xlsx)</a>
+      <a class="btn btn-sm" href="/tenders/{{ tender.id }}/export.json">Download JSON</a>
+    </div>
+  </header>
+
+  <main id="review-root" class="split-workspace" data-tender-id="{{ tender.id }}">
+    <!-- LEFT PANE: PDF Viewer + Section Jump + FTS5 Search -->
+    <section class="pane" aria-label="Document Viewer">
+      <div class="pane-header">
+        <div style="display:flex; align-items:center; gap:0.35rem; flex:1 1 200px; min-width:0;">
+          <label for="pdf-file-select" style="margin:0; white-space:nowrap;">File:</label>
+          <select id="pdf-file-select" style="min-width:140px;">
+            {% for f in pdf_files %}
+            <option value="{{ f.id }}">v{{ f.version_no }} - {{ f.original_filename }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="pdf-nav-group">
+          <button type="button" id="pdf-prev-btn" class="btn btn-sm" disabled>Prev</button>
+          <label for="pdf-page-input" style="margin:0;">Page</label>
+          <input type="number" id="pdf-page-input" value="1" min="1" style="width:70px;">
+          <span id="pdf-page-total" class="muted" style="white-space:nowrap;">/ {{ initial_file.page_count if initial_file else 1 }}</span>
+          <button type="button" id="pdf-go-btn" class="btn btn-sm">Go</button>
+          <button type="button" id="pdf-next-btn" class="btn btn-sm">Next</button>
+        </div>
+      </div>
+
+      <form id="fts-search-form" class="pane-header" style="background:#fff; padding-block:0.38rem;">
+        <label for="fts-query-input" style="margin:0; white-space:nowrap;">Find in tender:</label>
+        <input type="search" id="fts-query-input" placeholder="Search clauses, NRs, IFB..." style="flex:1; min-width:140px;">
+        <button type="submit" class="btn btn-sm">Search</button>
+      </form>
+      <div id="fts-results-box" class="fts-results" hidden></div>
+
+      {% if section_jumps %}
+      <div class="section-pills" aria-label="Section quick jumps">
+        {% for sj in section_jumps %}
+        <button type="button" class="btn btn-sm" data-section-pill="{{ sj.section_code }}" data-jump-file="{{ sj.file_id }}" data-jump-page="{{ sj.first_page }}">
+          {{ sj.section_code }} (p.{{ sj.first_page }})
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="pdf-stage">
+        {% if pdf_files %}
+        <div class="pdf-page-frame">
+          <img id="pdf-page-img" alt="Rendered PDF page">
+          <svg id="pdf-bbox-svg" class="pdf-bbox-svg" aria-hidden="true"></svg>
+        </div>
+        {% else %}
+        <p class="muted">No PDF uploaded for visual preview (Excel/DOCX files are parsed in the tabs on the right).</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: Tabbed Extraction Review Workspace -->
+    <section class="pane" aria-label="Verification Workspace">
+      <div id="readiness-panel" class="card readiness-panel {{ 'readiness-ready' if readiness.ready else ('readiness-blocked' if readiness.hard_blockers else 'readiness-review') }}" data-ready="{{ 'true' if readiness.ready else 'false' }}" aria-label="Submission readiness">
+        <div class="readiness-head">
+          <strong>Submission readiness</strong>
+          <span id="readiness-badge" class="badge {{ 'badge-verified' if readiness.ready else ('badge-error' if readiness.hard_blockers else 'badge-warning') }}">{{ 'Ready to export' if readiness.ready else ('Blocked' if readiness.hard_blockers else 'Needs review') }}</span>
+          <span id="readiness-summary" class="muted">Critical fields {{ readiness.critical_total - readiness.critical_missing - readiness.critical_unverified }}/{{ readiness.critical_total }} verified &middot; {{ readiness.open_errors }} open error(s) &middot; {{ readiness.open_warnings }} warning(s) &middot; {{ readiness.mandatory_pending }} mandatory checklist pending &middot; {{ readiness.boq_unreviewed }} BOQ row(s) unreviewed &middot; {{ readiness.boq_issues }} BOQ issue(s)</span>
+        </div>
+        {% if readiness.hard_blockers or readiness.review_blockers %}
+        <details id="readiness-details" class="readiness-details">
+          <summary id="readiness-details-summary">
+            View details ({{ readiness.hard_blockers|length }} blocking &middot; {{ readiness.review_blockers|length }} review item(s))
+          </summary>
+          <div id="readiness-blockers" class="blocker-columns">
+            {% if readiness.hard_blockers %}
+            <div class="blocker-col blocker-hard">
+              <div class="blocker-title">Blocking items ({{ readiness.hard_blockers|length }})</div>
+              <ul>
+                {% for b in readiness.hard_blockers %}
+                <li><strong>{{ b.title }}</strong><div class="muted">{{ b.detail }}</div></li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endif %}
+            {% if readiness.review_blockers %}
+            <div class="blocker-col">
+              <div class="blocker-title">Review items ({{ readiness.review_blockers|length }})</div>
+              <ul>
+                {% for b in readiness.review_blockers %}
+                <li><strong>{{ b.title }}</strong><div class="muted">{{ b.detail }}</div></li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endif %}
+          </div>
+        </details>
+        {% else %}
+        <div id="readiness-blockers" class="muted">No blocking items or open review items for this version.</div>
+        {% endif %}
+      </div>
+
+      <div class="tablist" role="tablist" aria-label="Tender review sections">
+        <button type="button" role="tab" id="tab-fields" aria-selected="true" tabindex="0">Summary ({{ fields|length }})</button>
+        <button type="button" role="tab" id="tab-alerts" aria-selected="false" tabindex="-1">Alerts ({{ alerts|length }})</button>
+        <button type="button" role="tab" id="tab-qual" aria-selected="false" tabindex="-1">Qualification ({{ qualification|length }})</button>
+        <button type="button" role="tab" id="tab-boq" aria-selected="false" tabindex="-1">BOQ ({{ boq|length }})</button>
+        <button type="button" role="tab" id="tab-checklist" aria-selected="false" tabindex="-1">Checklist ({{ checklist|length }})</button>
+        <button type="button" role="tab" id="tab-files" aria-selected="false" tabindex="-1">Files &amp; Diff ({{ files|length }})</button>
+        <button type="button" role="tab" id="tab-audit" aria-selected="false" tabindex="-1">Audit Log (<span id="audit-count">{{ audit_log|length }}</span>)</button>
+      </div>
+
+      <div class="panels-wrap">
+        <!-- TAB 1: Summary & Dates -->
+        <div role="tabpanel" aria-labelledby="tab-fields">
+          <div class="panel-inner">
+            {% if missing_critical %}
+            <div class="card missing-fields-card" id="missing-fields-card">
+              <strong>Missing critical field(s) — add the value from the source document</strong>
+              <table class="timeline-table">
+                <tbody>
+                  {% for mk in missing_critical %}
+                  <tr>
+                    <th style="width:34%;">{{ mk }} <span class="badge badge-info">CRITICAL</span></th>
+                    <td>
+                      <div class="missing-field-row">
+                        <label class="visually-hidden" for="missing-field-{{ mk }}">{{ mk }}</label>
+                        <input id="missing-field-{{ mk }}" type="text" placeholder="Value as printed in the tender..." data-missing-field-input="{{ mk }}">
+                        <button type="button" class="btn btn-sm btn-primary" data-field-key="{{ mk }}" data-field-action="edit">Add field</button>
+                      </div>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% endif %}
+
+            <div class="card timeline-card">
+              <div class="timeline-head">
+                <strong>Action timeline</strong>
+                {% if timeline.next_milestone %}
+                <span class="badge badge-info">Next: {{ timeline.next_milestone.label }} in {{ timeline.next_milestone.days_left }} day(s)</span>
+                {% elif timeline.overdue %}
+                <span class="badge badge-error">All known milestones have passed</span>
+                {% endif %}
+              </div>
+              {% if timeline.milestones %}
+              <div tabindex="0" role="region" aria-label="Tender action timeline" class="table-wrapper" style="max-block-size:260px; margin-top:0.45rem;">
+                <table class="timeline-table">
+                  <thead>
+                    <tr>
+                      <th>Milestone</th>
+                      <th>Date (AD)</th>
+                      <th>BS Date</th>
+                      <th>Basis</th>
+                      <th>Detail</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for m in timeline.milestones %}
+                    <tr class="{{ 'timeline-passed' if m.passed else '' }}">
+                      <th>{{ m.label }}</th>
+                      <td>{{ m.date }}</td>
+                      <td>{{ m.bs_date or "-" }}</td>
+                      <td><span class="badge {{ 'badge-info' if m.source == 'printed' else 'badge-pending' }}">{{ m.source }}</span></td>
+                      <td>{{ m.detail }}</td>
+                      <td>{% if m.passed %}<span class="muted">passed</span>{% else %}<strong>{{ m.days_left }} day(s) left</strong>{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
+              {% if timeline.missing %}<div class="muted timeline-missing">Missing for timeline: {{ timeline.missing|join('; ') }}</div>{% endif %}
+            </div>
+
+            <div tabindex="0" role="region" aria-label="Extracted fields table" class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Field</th>
+                    <th>Value (Editable)</th>
+                    <th>Status</th>
+                    <th>Source &amp; Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% if not fields %}
+                  <tr><td colspan="4" class="muted">No extracted fields yet. Click Reprocess or set OPENAI_API_KEY in .env for full AI extraction.</td></tr>
+                  {% endif %}
+                  {% for f in fields %}
+                  <tr>
+                    <th>
+                      {{ f.field_key }}
+                      {% if f.is_critical %}<span class="badge badge-info">CRITICAL</span>{% endif %}
+                      {% if f.clause %}<div class="muted">{{ f.clause }}</div>{% endif %}
+                    </th>
+                    <td>
+                      <input type="text" value="{{ f.value }}" data-field-input="{{ f.field_key }}">
+                      {% if f.normalized_value %}<div class="muted">Norm: {{ f.normalized_value }}</div>{% endif %}
+                      {% if f.quote %}<div class="quote-box">"{{ f.quote }}"</div>{% endif %}
+                    </td>
+                    <td>
+                      <span class="badge badge-{{ f.status|lower }}" data-field-badge="{{ f.field_key }}">{{ f.status }}</span>
+                    </td>
+                    <td>
+                      <div style="display:flex; flex-wrap:wrap; gap:0.3rem;">
+                        {% if f.page_no %}
+                        <button type="button" class="btn btn-sm"
+                          data-jump-file="{{ f.file_id or '' }}"
+                          data-jump-page="{{ f.page_no }}"
+                          data-jump-bbox="{{ f.bbox_json or '' }}">p.{{ f.page_no }}</button>
+                        {% endif %}
+                        <button type="button" class="btn btn-sm btn-ok" data-field-key="{{ f.field_key }}" data-field-action="approve">Approve</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-field-key="{{ f.field_key }}" data-field-action="edit">Save Edit</button>
+                      </div>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Alerts & Conflicts -->
+        <div role="tabpanel" aria-labelledby="tab-alerts" hidden="until-found">
+          <div class="panel-inner">
+            <div tabindex="0" role="region" aria-label="Alerts and conflicts table" class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Severity / Type</th>
+                    <th>Finding</th>
+                    <th>Resolution</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% if not alerts %}
+                  <tr><td colspan="3" class="muted">No alerts recorded for this version.</td></tr>
+                  {% endif %}
+                  {% for a in alerts %}
+                  <tr id="alert-row-{{ a.id }}" style="{{ 'opacity:0.6;' if a.resolved else '' }}">
+                    <th>
+                      <span class="badge badge-{{ a.severity }}">{{ a.severity }}</span>
+                      <div class="muted">{{ a.alert_type }}</div>
+                    </th>
+                    <td>
+                      <strong>{{ a.title }}</strong>
+                      <div class="alert-detail-text" data-alert-detail>{{ a.detail }}</div>
+                    </td>
+                    <td>
+                      <div class="alert-resolve-box">
+                        <input type="text" value="{{ a.resolution_note or '' }}" placeholder="Resolution note..." data-alert-note="{{ a.id }}">
+                        <button type="button" class="btn btn-sm btn-ok" data-resolve-alert="{{ a.id }}" {{ 'disabled' if a.resolved else '' }}>
+                          {{ "Resolved" if a.resolved else "Resolve" }}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Qualification -->
+        <div role="tabpanel" aria-labelledby="tab-qual" hidden="until-found">
+          <div class="panel-inner">
+            <div class="card fit-card" id="bidder-fit-card">
+              <div class="fit-head">
+                <strong>Bidder fit vs qualification criteria</strong>
+                {% if bidder_fit %}
+                {% set met_count = bidder_fit|selectattr('status', 'equalto', 'met')|list|length %}
+                {% set not_met_count = bidder_fit|selectattr('status', 'equalto', 'not_met')|list|length %}
+                {% set missing_count = bidder_fit|length - met_count - not_met_count %}
+                <span class="badge badge-verified">{{ met_count }} met</span>
+                <span class="badge badge-error">{{ not_met_count }} not met</span>
+                <span class="badge badge-warning">{{ missing_count }} evidence missing</span>
+                {% endif %}
+                <a class="btn btn-sm" href="/company">Edit company profile</a>
+              </div>
+              <p class="muted" style="margin:0.35rem 0;">
+                Profile: {{ profile.legal_name or "not set" }}
+                {% if profile.registration_no %} &middot; Reg. {{ profile.registration_no }}{% endif %}
+                {% if profile.pan_vat %} &middot; PAN/VAT {{ profile.pan_vat }}{% endif %}
+              </p>
+              {% if not qualification %}
+              <p class="muted">No structured qualification criteria extracted yet, so no bidder-fit comparison is possible.</p>
+              {% elif bidder_fit %}
+              <div tabindex="0" role="region" aria-label="Bidder fit results" class="table-wrapper" style="max-block-size:340px;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Criterion</th>
+                      <th>Requirement</th>
+                      <th>Bidder Status</th>
+                      <th>Basis / Gap</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for fit in bidder_fit %}
+                    {% set q = qualification[loop.index0] %}
+                    <tr>
+                      <th>{{ fit.criterion }}</th>
+                      <td>
+                        {{ fit.description }}
+                        {% if fit.threshold_npr %}<div class="muted">Threshold: NPR {{ fit.threshold_npr }}</div>{% endif %}
+                      </td>
+                      <td>
+                        <span class="badge {{ 'badge-verified' if fit.status == 'met' else ('badge-error' if fit.status == 'not_met' else 'badge-warning') }}">
+                          {{ 'Met' if fit.status == 'met' else ('Not met' if fit.status == 'not_met' else 'Evidence missing') }}
+                        </span>
+                      </td>
+                      <td>
+                        {{ fit.detail }}
+                        {% if q.page_no %}
+                        <div><button type="button" class="btn btn-sm" data-jump-file="{{ q.file_id or '' }}" data-jump-page="{{ q.page_no }}" data-jump-bbox="{{ q.bbox_json or '' }}">p.{{ q.page_no }}</button></div>
+                        {% endif %}
+                      </td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
+            </div>
+
+            <div tabindex="0" role="region" aria-label="Qualification criteria table" class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Criterion</th>
+                    <th>Requirement</th>
+                    <th>Threshold / JV</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% if not qualification %}
+                  <tr><td colspan="4" class="muted">No structured qualification criteria extracted yet (requires OPENAI_API_KEY in .env for Section III EQC extraction).</td></tr>
+                  {% endif %}
+                  {% for q in qualification %}
+                  <tr>
+                    <th>{{ q.criterion }}</th>
+                    <td>
+                      {{ q.description }}
+                      {% if q.quote %}<div class="quote-box">"{{ q.quote }}"</div>{% endif %}
+                    </td>
+                    <td>
+                      {% if q.threshold_npr %}<div>NPR {{ q.threshold_npr }}</div>{% endif %}
+                      {% if q.years %}<div>Years: {{ q.years }}</div>{% endif %}
+                      {% if q.jv_rule %}<div class="muted">JV: {{ q.jv_rule }}</div>{% endif %}
+                    </td>
+                    <td>
+                      {% if q.page_no %}
+                      <button type="button" class="btn btn-sm"
+                        data-jump-file="{{ q.file_id or '' }}"
+                        data-jump-page="{{ q.page_no }}"
+                        data-jump-bbox="{{ q.bbox_json or '' }}">p.{{ q.page_no }}</button>
+                      {% endif %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: BOQ (Dynamic Schedule Tables matching Tender Format) -->
+        <div role="tabpanel" aria-labelledby="tab-boq" hidden="until-found">
+          <div class="panel-inner">
+            <div id="boq-audit-summary">
+            {% if boq_audit.issue_count %}
+            <div class="card fit-card">
+              <strong>BOQ reconciliation issues ({{ boq_audit.issue_count }})</strong>
+              <ul class="blocker-list">
+                {% for i in boq_audit.issues %}
+                <li><strong>{{ i.schedule }}</strong>: {{ i.detail }}</li>
+                {% endfor %}
+              </ul>
+              <p class="muted">{{ boq_audit.unreviewed_items }} of {{ boq_audit.total_items }} item row(s) not marked OK.</p>
+            </div>
+            {% elif boq_audit.total_items %}
+            <p class="muted">BOQ checks: no arithmetic or total mismatches detected. {{ boq_audit.unreviewed_items }} of {{ boq_audit.total_items }} item row(s) still unreviewed.</p>
+            {% endif %}
+            </div>
+            {% if boq_schedules %}
+              {% for sched in boq_schedules %}
+              <details {% if loop.first %}open{% endif %} class="card boq-sched-card">
+                <summary class="boq-sched-summary">
+                  <strong>{{ sched.title }}</strong>
+                  <span class="muted">Pages {{ sched.start_page }}&ndash;{{ sched.end_page }} &middot; {{ sched.rows|length }} rows</span>
+                </summary>
+                <div tabindex="0" role="region" aria-label="{{ sched.title }}" class="table-wrapper" style="margin-top:0.55rem;">
+                  <table class="boq-dynamic-table">
+                    <thead>
+                      <tr>
+                        {% for h in sched.headers %}
+                        <th class="{{ 'boq-dyn-desc' if ('description' in h|lower or 'imparted' in h|lower or 'particular' in h|lower) else 'boq-dyn-col' }}">{{ h }}</th>
+                        {% endfor %}
+                        <th class="boq-dyn-act">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for b in sched.rows %}
+                      <tr class="boq-row-{{ b.row_kind }}">
+                        {% set padded = (b.cells + [''] * sched.headers|length)[:sched.headers|length] %}
+                        {% for c_val in padded %}
+                          {% set h_low = sched.headers[loop.index0]|lower %}
+                          <td>
+                            {% if b.row_kind in ('section', 'total') %}
+                              <strong>{{ c_val }}</strong>
+                            {% elif 'description' in h_low or 'imparted' in h_low or 'particular' in h_low or (c_val|string|length > 40) %}
+                              <textarea rows="2" data-boq-cell="{{ b.id }}">{{ c_val }}</textarea>
+                            {% else %}
+                              <input type="text" value="{{ c_val }}" data-boq-cell="{{ b.id }}">
+                            {% endif %}
+                          </td>
+                        {% endfor %}
+                        <td>
+                          <div style="display:flex; flex-direction:column; gap:0.25rem; align-items:flex-start;">
+                            <label style="font-weight:400; font-size:0.78rem; display:flex; align-items:center; gap:0.25rem;">
+                              <input type="checkbox" data-boq-rev="{{ b.id }}" {{ 'checked' if b.reviewed else '' }} style="width:auto;"> OK
+                            </label>
+                            <div style="display:flex; gap:0.25rem; flex-wrap:wrap;">
+                              {% if b.page_no %}
+                              <button type="button" class="btn btn-sm" data-jump-file="{{ b.file_id or '' }}" data-jump-page="{{ b.page_no }}">p.{{ b.page_no }}</button>
+                              {% endif %}
+                              {% if b.row_kind == 'item' %}
+                              <button type="button" class="btn btn-sm btn-primary" data-save-boq="{{ b.id }}">Save</button>
+                              {% endif %}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+              {% endfor %}
+            {% else %}
+            <div tabindex="0" role="region" aria-label="BOQ schedule table" class="table-wrapper">
+              <table class="boq-table">
+                <thead>
+                  <tr>
+                    <th class="boq-col-item">Item</th>
+                    <th class="boq-col-desc">Description</th>
+                    <th class="boq-col-unit">Unit</th>
+                    <th class="boq-col-qty">Qty</th>
+                    <th class="boq-col-act">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% if not boq %}
+                  <tr><td colspan="5" class="muted">No BOQ rows extracted for this version.</td></tr>
+                  {% endif %}
+                  {% for b in boq %}
+                  <tr>
+                    <th>{{ b.item_no or "-" }}</th>
+                    <td>
+                      {% if b.section %}<div class="boq-section-tag">{{ b.section }}</div>{% endif %}
+                      <textarea rows="2" data-boq-desc="{{ b.id }}">{{ b.description }}</textarea>
+                    </td>
+                    <td><input type="text" value="{{ b.unit or '' }}" data-boq-unit="{{ b.id }}"></td>
+                    <td><input type="text" value="{{ b.qty or '' }}" data-boq-qty="{{ b.id }}"></td>
+                    <td>
+                      <div style="display:flex; flex-direction:column; gap:0.3rem; align-items:flex-start;">
+                        <label style="font-weight:400; font-size:0.78rem; display:flex; align-items:center; gap:0.25rem;">
+                          <input type="checkbox" data-boq-rev="{{ b.id }}" {{ 'checked' if b.reviewed else '' }} style="width:auto;"> OK
+                        </label>
+                        <div style="display:flex; gap:0.25rem; flex-wrap:wrap;">
+                          {% if b.page_no %}
+                          <button type="button" class="btn btn-sm" data-jump-file="{{ b.file_id or '' }}" data-jump-page="{{ b.page_no }}">p.{{ b.page_no }}</button>
+                          {% endif %}
+                          <button type="button" class="btn btn-sm btn-primary" data-save-boq="{{ b.id }}">Save</button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- TAB 5: Checklist -->
+        <div role="tabpanel" aria-labelledby="tab-checklist" hidden="until-found">
+          <div class="panel-inner">
+            <div tabindex="0" role="region" aria-label="Submission checklist table" class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Document / Form</th>
+                    <th>Category &amp; Clause</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for c in checklist %}
+                  <tr>
+                    <th>
+                      {{ c.name }}
+                      {% if c.mandatory %}<span class="badge badge-info">Mandatory</span>{% endif %}
+                    </th>
+                    <td>
+                      <div>{{ c.category }} &middot; {{ c.clause or "" }}</div>
+                      {% if c.page_no %}
+                      <button type="button" class="btn btn-sm" data-jump-file="{{ c.file_id or '' }}" data-jump-page="{{ c.page_no }}">p.{{ c.page_no }}</button>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <div style="display:flex; gap:0.35rem; align-items:center;">
+                        <select data-checklist-select="{{ c.id }}" style="width:auto;">
+                          <option value="pending" {{ 'selected' if c.status == 'pending' else '' }}>Pending</option>
+                          <option value="ready" {{ 'selected' if c.status == 'ready' else '' }}>Ready</option>
+                          <option value="not_applicable" {{ 'selected' if c.status == 'not_applicable' else '' }}>N/A</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-primary" data-save-checklist="{{ c.id }}">Update</button>
+                      </div>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 6: Files & Corrigenda -->
+        <div role="tabpanel" aria-labelledby="tab-files" hidden="until-found">
+          <div class="panel-inner">
+            <form action="/tenders/{{ tender.id }}/upload" method="POST" enctype="multipart/form-data" class="card" style="padding:0.75rem;">
+              <h3>Upload Corrigendum or Additional Volume</h3>
+              <div class="search-bar">
+                <div class="field-group">
+                  <label for="add-role">Role</label>
+                  <select id="add-role" name="role">
+                    <option value="corrigendum">Corrigendum / Addendum (bumps version)</option>
+                    <option value="boq">BOQ / Price Schedule</option>
+                    <option value="supporting">Supporting Volume / Annex</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="add-files">Files</label>
+                  <input type="file" id="add-files" name="files" multiple required accept=".pdf,.docx,.xlsx,.xls">
+                </div>
+                <button type="submit" class="btn btn-primary">Upload &amp; Reprocess</button>
+              </div>
+            </form>
+
+            <div class="card coverage-card" id="coverage-card">
+              <strong>Extraction coverage (v{{ tender.current_version }})</strong>
+              {% if coverage.total_pages %}
+              <div class="muted">{{ coverage.included_pages }} of {{ coverage.total_pages }} page(s) sent to field extraction; {{ coverage.skipped_pages }} skipped{% if coverage.skipped_by_reason %} ({% for reason, count in coverage.skipped_by_reason.items() %}{{ reason }}: {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.</div>
+              {% if coverage.skipped_list %}
+              <details style="margin-top:0.35rem;">
+                <summary class="muted">Show skipped pages (first {{ coverage.skipped_list|length }})</summary>
+                <ul class="coverage-list">
+                  {% for cp in coverage.skipped_list %}
+                  <li>{{ files_by_id.get(cp.file_id) or cp.file_id }} p.{{ cp.page_no }} &middot; {{ cp.section_code or "OTHER" }} &middot; {{ cp.reason }}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+              {% endif %}
+              {% else %}
+              <p class="muted">No coverage data yet — click Reprocess to record which pages were sent to extraction.</p>
+              {% endif %}
+            </div>
+
+            {% if diff_report %}
+            <div class="card" style="padding:0.75rem;">
+              <h3>Corrigendum Diff (v{{ diff_report.from_version }} &rarr; v{{ diff_report.to_version }})</h3>
+              {% if not diff_report.field_diffs and not diff_report.boq_diffs and not diff_report.checklist_added %}
+              <p class="muted">No field or BOQ differences detected between v{{ diff_report.from_version }} and v{{ diff_report.to_version }}.</p>
+              {% endif %}
+              {% for fd in diff_report.field_diffs %}
+              <div><strong>{{ fd.field_key }} ({{ fd.change_type }})</strong>: {{ fd.old_value }} &rarr; {{ fd.new_value }}</div>
+              {% endfor %}
+              {% for bd in diff_report.boq_diffs %}
+              <div><strong>BOQ {{ bd.item_key }} ({{ bd.change_type }})</strong>: {{ bd.old_qty }} &rarr; {{ bd.new_qty }}</div>
+              {% endfor %}
+            </div>
+            {% endif %}
+
+            <div tabindex="0" role="region" aria-label="Uploaded files table" class="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Version</th>
+                    <th>Filename</th>
+                    <th>Role</th>
+                    <th>Pages / Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for f in files %}
+                  <tr>
+                    <th>v{{ f.version_no }}</th>
+                    <td>{{ f.original_filename }}</td>
+                    <td>{{ f.role }}</td>
+                    <td>{{ f.page_count or 0 }}p ({{ f.parsed_status }})</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 7: Audit Log -->
+        <div role="tabpanel" aria-labelledby="tab-audit" hidden="until-found">
+          <div class="panel-inner">
+            <div class="audit-head">
+              <strong>Change history (newest first)</strong>
+              <button type="button" class="btn btn-sm" id="audit-refresh-btn">Refresh</button>
+            </div>
+            <p class="muted">Human edits, review decisions, checklist updates, alerts and pipeline runs for this tender. Company-profile changes are not included.</p>
+            <div tabindex="0" role="region" aria-label="Tender audit log" class="table-wrapper">
+              <table class="audit-table">
+                <thead>
+                  <tr>
+                    <th>Time (UTC)</th>
+                    <th>Actor / Action</th>
+                    <th>Entity</th>
+                    <th>Change</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-log-body">
+                  {% if not audit_log %}
+                  <tr><td colspan="4" class="muted">No audit entries recorded for this tender yet.</td></tr>
+                  {% endif %}
+                  {% for a in audit_log %}
+                  <tr>
+                    <td class="audit-time">{{ a.created_at }}</td>
+                    <td><strong>{{ a.action }}</strong><div class="muted">{{ a.actor }}</div></td>
+                    <td>{{ a.entity_type }}{% if a.entity_id %} #{{ a.entity_id }}{% endif %}</td>
+                    <td class="audit-change">
+                      {% if a.old_text %}<div class="audit-old"><span class="muted">Old:</span> {{ a.old_text }}</div>{% endif %}
+                      {% if a.new_text %}<div class="audit-new"><span class="muted">New:</span> {{ a.new_text }}</div>{% endif %}
+                      {% if not a.old_text and not a.new_text %}<span class="muted">&mdash;</span>{% endif %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/review.js"></script>
+</body>
+</html>

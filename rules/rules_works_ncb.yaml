@@ -1,0 +1,78 @@
+# Versioned rules for Works / Plant (Design, Supply, Install, Test & Commission) NCB (Nepal).
+# Derived from PPMO Works/Plant NCB 1S2E SBD structure (e.g., NEA Grid Operation Dept GOD/2082/083-11).
+# Items marked VERIFY must be checked against the official PPA 2063 (2nd amendment 2083) / PPR 2064 (16th amendment 2083).
+
+regimes:
+  legacy_lowest_evaluated:
+    detect_any:
+      - "lowest evaluated substantially responsive bid"
+      - "determine the lowest evaluated"
+    applies_to_sbd: "Works / Plant NCB 1S2E (Technical + Price Envelopes)"
+    note: "Observed in June 2026 NEA 1S2E SBD. VERIFY whether post-July 2026 Works SBDs adopt average-bid or retain lowest evaluated."
+  average_bid_2083:
+    detect_any:
+      - "closest to the Average Bid Price"
+    applies_to_sbd: "Post-2083 amendment NCB SBD if applicable to Works/Plant"
+
+sbd_structure:
+  sections:
+    I: "Instructions to Bidders (ITB)"
+    II: "Bid Data Sheet (BDS)"
+    III: "Evaluation and Qualification Criteria (EQC)"
+    IV: "Bidding Forms"
+    V: "Eligible Countries"
+    VI: "Works Requirements (Specifications, Drawings, Personnel, Equipment)"
+    VII: "Bill of Quantities (BOQ)"
+    VIII: "General Conditions of Contract (GCC)"
+    IX: "Special Conditions of Contract (SCC)"
+
+selection:
+  works_1s2e:
+    clause: "Section I ITB / Section III EQC"
+    envelopes: ["Technical Bid", "Price Bid"]
+    steps:
+      - "Preliminary & administrative responsiveness check of Technical Bid."
+      - "Qualification & technical evaluation against Section III EQC (historical financials, turnover, liquid assets, specific & general experience, personnel, equipment)."
+      - "Open Price Bids only for technically responsive & qualified bidders."
+      - "Arithmetic correction, discounts, adjustments, and evaluation per detected regime."
+
+bid_security:
+  clause: "IFB / BDS ITB 19.1 or ITB 21.1"
+  percent_of_estimate_min: 2
+  percent_of_estimate_max: 3
+  validity_days_beyond_bid_validity: 30
+  forms_accepted:
+    - "Unconditional bank guarantee from commercial bank / eligible financial institution"
+    - "Cash deposit voucher in Employer's account"
+  e_submission: "Scanned PDF of bid security must be uploaded with electronic bid."
+  foreign_bank: "Must be counter-guaranteed by a Nepali commercial bank / eligible FI."
+
+bid_validity:
+  clause: "IFB / BDS ITB 18.1 or ITB 20.1"
+  allowed_days: [90, 120]
+  holiday_rule: "If last date of purchasing/submission falls on a government holiday, next working day applies; validity of bid and bid security remain tied to the original last date of bid submission (VERIFY per BDS)."
+  note: "Always cross-check IFB prose vs IFB summary table vs BDS ITB 18.1/20.1 for bid_validity_from contradictions."
+
+performance_security:
+  works:
+    clause: "ITB / GCC / SCC"
+    rule: "VERIFY against latest PPMO Works SBD and agency bylaws (5% flat vs additional performance security if bid < 85% of cost estimate)."
+    due_days_after_award_notice: 15
+
+timeline:
+  clarification_request_min_days_before_deadline: 10
+  letter_of_intent_within_days_of_selection: 7
+  complaint_window_days_after_intent: 7
+  sign_after_award_notice_days: 15
+
+qualification_works_1s2e:
+  categories:
+    - "Historical Financial Performance & Net Worth"
+    - "Average Annual Construction/Supply Turnover"
+    - "Financial Resources / Liquid Assets / Credit Line"
+    - "General Construction / Supply Experience"
+    - "Specific Experience (similar nature, complexity, voltage/capacity)"
+    - "Key Personnel Requirements (Section VI)"
+    - "Key Equipment Requirements (Section VI)"
+    - "Pending Litigation"
+  agency_bylaws_note: "Public enterprises such as NEA may reference Financial Administration Bylaws alongside PPA/PPR."

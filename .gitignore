@@ -1,0 +1,14 @@
+.venv/
+.env
+.env.local
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+Sample Tender/
+Plan files for just reference/

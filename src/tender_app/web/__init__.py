@@ -1,0 +1,1 @@
+"""FastAPI Review UI package."""

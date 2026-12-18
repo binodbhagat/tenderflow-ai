@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bid Price &amp; Evaluation Simulator — TenderFlow AI</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex; align-items:center; gap:0.7rem; flex-wrap:wrap;">
+      <a href="/tenders/{{ tender.id }}">&larr; Back to Review</a>
+      <strong>Bid Price &amp; Evaluation Simulator</strong>
+    </div>
+    <div class="topbar-meta">
+      <a class="btn btn-sm" href="/tenders/{{ tender.id }}/export.xlsx">Download BOQ Excel</a>
+    </div>
+  </header>
+
+  <main class="container grid-dash">
+    <section class="card">
+      <h2 style="margin-top:0;">Input Scenario</h2>
+      <form action="/tenders/{{ tender.id }}/simulator" method="POST">
+        <div class="field-group">
+          <label for="sim-regime">Evaluation Regime</label>
+          <select id="sim-regime" name="regime">
+            <option value="legacy_lowest_evaluated" {{ 'selected' if regime == 'legacy_lowest_evaluated' else '' }}>Lowest Evaluated (Legacy)</option>
+            <option value="average_bid_2083" {{ 'selected' if regime == 'average_bid_2083' else '' }}>Average Bid (2083 / 30% Floor)</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="sim-est">Official Cost Estimate (NPR, excl. VAT)</label>
+          <input type="text" id="sim-est" name="cost_estimate_npr" value="{{ cost_estimate_npr }}" placeholder="e.g., 100000000">
+        </div>
+        <div class="field-group">
+          <label for="sim-bid">My Proposed Bid Price (NPR, excl. VAT)</label>
+          <input type="text" id="sim-bid" name="my_bid_npr" value="{{ my_bid_npr }}" placeholder="e.g., 84000000">
+        </div>
+        <div class="field-group">
+          <label for="sim-sec">Bid Security Amount (NPR)</label>
+          <input type="text" id="sim-sec" name="bid_security_npr" value="{{ bid_security_npr }}" placeholder="e.g., 2500000">
+        </div>
+        <div class="field-group">
+          <label for="sim-vat">VAT %</label>
+          <input type="text" id="sim-vat" name="vat_pct" value="{{ vat_pct }}">
+        </div>
+        <div class="field-group">
+          <label for="sim-comp">Optional Competitor Bids (comma or newline separated, NPR)</label>
+          <textarea id="sim-comp" name="competitor_bids_raw" rows="3" placeholder="e.g., 88000000, 91000000, 65000000">{{ competitor_bids_raw }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Calculate Scenario</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Simulation Results</h2>
+      <div class="table-wrapper">
+        <table>
+          <tbody>
+            <tr><th>Bid Price (excl. VAT)</th><td>{% if result.my_bid_npr is not none %}NPR {{ "{:,.2f}".format(result.my_bid_npr) }}{% else %}-{% endif %}</td></tr>
+            <tr><th>VAT ({{ result.vat_pct }}%)</th><td>{% if result.vat_amount_npr is not none %}NPR {{ "{:,.2f}".format(result.vat_amount_npr) }}{% else %}-{% endif %}</td></tr>
+            <tr><th>Total Bid Price (incl. VAT)</th><td>{% if result.bid_with_vat_npr is not none %}<strong>NPR {{ "{:,.2f}".format(result.bid_with_vat_npr) }}</strong>{% else %}-{% endif %}</td></tr>
+            <tr><th>Discount vs Estimate</th><td>{% if result.discount_pct is not none %}{{ result.discount_pct }}%{% else %}-{% endif %}</td></tr>
+            <tr><th>30% Floor (70% of Estimate)</th><td>{% if result.floor_30pct_npr is not none %}NPR {{ "{:,.2f}".format(result.floor_30pct_npr) }}{% else %}-{% endif %}</td></tr>
+            <tr>
+              <th>Bid Security % of Estimate</th>
+              <td>
+                {% if result.bid_security_pct is not none %}
+                  {{ result.bid_security_pct }}%
+                  <span class="badge {{ 'badge-verified' if result.bid_security_status == 'ok' else 'badge-warning' }}">{{ result.bid_security_status|upper }}</span>
+                {% else %}-{% endif %}
+              </td>
+            </tr>
+            <tr>
+              <th>Required Performance Security</th>
+              <td>
+                {% if result.performance_security %}
+                  <strong>NPR {{ "{:,.2f}".format(result.performance_security.amount_npr) }}</strong>
+                  <div class="muted">{{ result.performance_security.formula }}</div>
+                {% else %}-{% endif %}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {% if result.notes %}
+      <div class="card" style="margin-top:0.75rem; background:#fffbeb; border-color:#f59e0b;">
+        {% for n in result.notes %}<div style="font-size:0.86rem;">{{ n }}</div>{% endfor %}
+      </div>
+      {% endif %}
+
+      {% if result.average_bid_result %}
+      <h3 style="margin-top:1rem;">Average-Bid Ranking (2083 Rule)</h3>
+      <p class="muted">
+        Responsive Mean: {% if result.average_bid_result.average is not none %}<strong>NPR {{ "{:,.2f}".format(result.average_bid_result.average) }}</strong>{% else %}-{% endif %}
+        &middot; Floor: NPR {{ "{:,.2f}".format(result.average_bid_result.floor_amount) }}
+      </p>
+      <div class="table-wrapper">
+        <table>
+          <thead><tr><th>Rank</th><th>Bidder</th><th>Amount (NPR)</th></tr></thead>
+          <tbody>
+            {% for r in result.average_bid_result.ranking %}
+            <tr><td>{{ loop.index }}</td><td>{{ r.bidder }}</td><td>{{ "{:,.2f}".format(r.amount) }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if result.average_bid_result.rejected_below_floor %}
+      <div class="muted" style="margin-top:0.5rem;">
+        Rejected below 30% floor:
+        {% for rej in result.average_bid_result.rejected_below_floor %}{{ rej.bidder }} (NPR {{ "{:,.2f}".format(rej.amount) }}){% if not loop.last %}, {% endif %}{% endfor %}
+      </div>
+      {% endif %}
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

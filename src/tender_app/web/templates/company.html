@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nepal NCB Tender Assistant — Company Profile</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="/">Nepal NCB Tender Assistant (Step 1)</a>
+    <div class="topbar-meta">
+      <a class="btn btn-sm" href="/">Back to Dashboard</a>
+    </div>
+  </header>
+
+  <main class="container" style="max-width: 860px;">
+    <section class="card" aria-labelledby="profile-heading">
+      <h2 id="profile-heading">Company / Bidder Profile</h2>
+      <p class="muted">
+        Saved once and reused to compare your firm against every tender's extracted qualification criteria
+        (Met / Not met / Evidence missing). Amounts accept NPR formats such as <code>2,50,00,000</code> or <code>2.5 crore</code>.
+        Dates accept BS or AD formats (<code>2083/03/31</code> or <code>2026-07-15</code>).
+      </p>
+      {% if saved %}
+      <div class="badge badge-verified" role="status" style="margin-bottom:0.65rem;">Profile saved.</div>
+      {% endif %}
+      <form action="/company" method="POST">
+        <div class="profile-grid">
+          {% for key, label in profile_labels.items() %}
+          <div class="field-group">
+            <label for="profile-{{ key }}">{{ label }}</label>
+            <input type="text" id="profile-{{ key }}" name="{{ key }}" value="{{ profile.get(key, '') }}">
+          </div>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary">Save Company Profile</button>
+      </form>
+      <p class="muted" style="margin-top:0.75rem;">
+        This profile is stored locally in the app database and is only used for qualification-fit checks.
+        Registration and tax-clearance expiry dates are compared with today's date.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

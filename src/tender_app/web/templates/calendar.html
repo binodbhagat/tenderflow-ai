@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tender Deadline Calendar — TenderFlow AI</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+      <a href="/">&larr; Dashboard</a>
+      <strong>Tender Deadline Calendar (AD &amp; BS)</strong>
+    </div>
+    <div class="topbar-meta">
+      <a class="btn btn-sm" href="/company">Company Profile</a>
+      <a class="btn btn-sm btn-ok" href="/calendar.ics{% if tender_id_filter or event_key_filter %}?tender_id={{ tender_id_filter or '' }}&amp;event_key={{ event_key_filter }}{% endif %}">Export .ics (Reminders)</a>
+    </div>
+  </header>
+
+  <main class="container" style="display:flex; flex-direction:column; gap:1rem;">
+    <section class="card" aria-label="Calendar controls">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+        <div style="display:flex; align-items:center; gap:0.5rem;">
+          <a class="btn btn-sm" href="/calendar?year={{ cal.prev_year }}&amp;month={{ cal.prev_month }}{% if tender_id_filter %}&amp;tender_id={{ tender_id_filter }}{% endif %}{% if event_key_filter %}&amp;event_key={{ event_key_filter }}{% endif %}">&larr; Prev</a>
+          <h2 style="margin:0;">{{ cal.month_name }} {{ cal.year }}</h2>
+          <a class="btn btn-sm" href="/calendar?year={{ cal.next_year }}&amp;month={{ cal.next_month }}{% if tender_id_filter %}&amp;tender_id={{ tender_id_filter }}{% endif %}{% if event_key_filter %}&amp;event_key={{ event_key_filter }}{% endif %}">Next &rarr;</a>
+          <span class="muted" style="margin-inline-start:0.4rem;">BS: {{ cal.bs_span }} &middot; {{ cal.month_event_count }} event(s) this month ({{ cal.total_event_count }} total)</span>
+        </div>
+
+        <form action="/calendar" method="GET" style="display:flex; flex-wrap:wrap; align-items:end; gap:0.45rem;">
+          <input type="hidden" name="year" value="{{ cal.year }}">
+          <input type="hidden" name="month" value="{{ cal.month }}">
+          <select name="tender_id" aria-label="Filter by tender" style="width:auto;">
+            <option value="">All Tenders</option>
+            {% for t in tenders_list %}
+            <option value="{{ t.id }}" {{ 'selected' if tender_id_filter == t.id else '' }}>{{ t.title }}{% if t.ifb_number %} ({{ t.ifb_number }}){% endif %}</option>
+            {% endfor %}
+          </select>
+          <select name="event_key" aria-label="Filter by milestone" style="width:auto;">
+            <option value="">All Milestones</option>
+            <option value="clarification_cutoff" {{ 'selected' if event_key_filter == 'clarification_cutoff' else '' }}>Clarification Cutoff</option>
+            <option value="prebid_meeting" {{ 'selected' if event_key_filter == 'prebid_meeting' else '' }}>Pre-Bid Meeting</option>
+            <option value="submission_deadline" {{ 'selected' if event_key_filter == 'submission_deadline' else '' }}>Submission Deadline</option>
+            <option value="opening_datetime" {{ 'selected' if event_key_filter == 'opening_datetime' else '' }}>Bid Opening</option>
+            <option value="bid_validity_end" {{ 'selected' if event_key_filter == 'bid_validity_end' else '' }}>Bid Validity End</option>
+            <option value="bid_security_end" {{ 'selected' if event_key_filter == 'bid_security_end' else '' }}>Bid Security End</option>
+          </select>
+          <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+          <a href="/calendar" class="btn btn-sm">Reset</a>
+        </form>
+      </div>
+
+      <div class="cal-grid-wrap" style="margin-block-start:0.85rem;">
+        <table class="cal-grid">
+          <thead>
+            <tr>
+              <th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for week in cal.weeks %}
+            <tr>
+              {% for cell in week %}
+              <td class="cal-cell {{ '' if cell.in_month else 'cal-out' }} {{ 'cal-today' if cell.is_today else '' }} {{ 'cal-sat' if cell.is_saturday else '' }}">
+                <div class="cal-day-head">
+                  <strong class="cal-day-num">{{ cell.day }}</strong>
+                  <span class="cal-bs-num">{{ cell.bs_date[5:] if cell.bs_date else '' }}</span>
+                </div>
+                <div class="cal-events">
+                  {% for ev in cell.events %}
+                  <a class="cal-pill cal-pill-{{ ev.key }} {{ 'cal-pill-passed' if ev.passed else '' }}" href="/tenders/{{ ev.tender_id }}" title="{{ ev.label }} — {{ ev.tender_title }} ({{ ev.ifb_number }}) · {{ ev.bs_date }} BS">
+                    <span class="cal-pill-lbl">{{ ev.label }}</span>
+                    <span class="cal-pill-t">{{ ev.ifb_number or ev.tender_title }}</span>
+                  </a>
+                  {% endfor %}
+                </div>
+              </td>
+              {% endfor %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="agenda-heading">
+      <h2 id="agenda-heading">All Milestones Agenda ({{ events|length }})</h2>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>AD Date</th>
+              <th>BS Date</th>
+              <th>Countdown</th>
+              <th>Milestone</th>
+              <th>Tender &amp; IFB</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if not events %}
+            <tr><td colspan="6" class="muted">No tender milestone dates extracted yet matching this filter.</td></tr>
+            {% endif %}
+            {% for ev in events %}
+            <tr>
+              <td><strong>{{ ev.date }}</strong></td>
+              <td class="muted">{{ ev.bs_date or '-' }}</td>
+              <td>
+                {% if ev.passed %}
+                <span class="badge badge-error">Passed ({{ -ev.days_left }}d ago)</span>
+                {% elif ev.days_left == 0 %}
+                <span class="badge badge-error">Today</span>
+                {% elif ev.days_left <= 7 %}
+                <span class="badge badge-warning">In {{ ev.days_left }}d</span>
+                {% else %}
+                <span class="badge badge-info">In {{ ev.days_left }}d</span>
+                {% endif %}
+              </td>
+              <td><span class="cal-pill cal-pill-{{ ev.key }}" style="display:inline-flex;">{{ ev.label }}</span></td>
+              <td>
+                <a href="/tenders/{{ ev.tender_id }}">{{ ev.tender_title }}</a>
+                {% if ev.ifb_number %}<div class="muted">{{ ev.ifb_number }}</div>{% endif %}
+              </td>
+              <td class="muted">{{ ev.detail }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

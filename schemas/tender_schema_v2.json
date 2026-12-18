@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NepalNCBTenderV2",
+  "description": "Generalized extraction schema for Nepal NCB tenders (Goods 1S1E/1S2E and Works/Plant 1S2E). Every extracted fact must carry verbatim quote, file_id, page, and optional bbox coordinates.",
+  "type": "object",
+  "definitions": {
+    "bbox": {
+      "type": "array",
+      "items": {"type": "number"},
+      "minItems": 4,
+      "maxItems": 4,
+      "description": "[x0, y0, x1, y1] in PDF page points"
+    },
+    "sourced": {
+      "type": "object",
+      "required": ["value", "quote", "page"],
+      "properties": {
+        "value": {},
+        "normalized_value": {},
+        "unit": {"type": "string"},
+        "quote": {"type": "string"},
+        "file_id": {"type": "string"},
+        "page": {"type": "integer"},
+        "bbox": {"$ref": "#/definitions/bbox"},
+        "clause": {"type": "string"},
+        "confidence": {"type": "number"},
+        "status": {"enum": ["VERIFIED", "NEEDS_REVIEW", "CONFLICT", "EDITED"]}
+      }
+    }
+  },
+  "properties": {
+    "meta": {
+      "type": "object",
+      "properties": {
+        "procurement_category": {"enum": ["goods", "works_plant", "unknown"]},
+        "sbd_variant": {"enum": ["1S1E_without_qualification", "1S2E_with_qualification", "works_1s2e", "sealed_quotation", "other"]},
+        "regime": {"enum": ["average_bid_2083", "legacy_lowest_evaluated", "unknown"]},
+        "procurement_method": {"enum": ["NCB", "ICB"]},
+        "sbd_revision_date": {"type": "string"},
+        "document_version": {"type": "string"},
+        "multi_volume_info": {"type": "string"}
+      }
+    },
+    "fields": {
+      "type": "object",
+      "properties": {
+        "ifb_number": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "tender_title": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "purchaser": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "source_of_fund": {"$ref": "#/definitions/sourced"},
+        "bid_document_fee_npr": {"$ref": "#/definitions/sourced"},
+        "fee_bank_account": {"$ref": "#/definitions/sourced"},
+        "jv_max_partners": {"$ref": "#/definitions/sourced"},
+        "clarification_deadline_days": {"$ref": "#/definitions/sourced"},
+        "prebid_meeting": {"$ref": "#/definitions/sourced"},
+        "site_visit_advised": {"$ref": "#/definitions/sourced"},
+        "bid_language": {"$ref": "#/definitions/sourced"},
+        "additional_bid_documents": {"$ref": "#/definitions/sourced"},
+        "alternative_bids_permitted": {"$ref": "#/definitions/sourced"},
+        "price_adjustable": {"$ref": "#/definitions/sourced"},
+        "manufacturer_authorization": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "local_agent_required": {"$ref": "#/definitions/sourced"},
+        "bid_validity_days": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "bid_validity_from": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "bid_security_amount_npr": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "bid_security_valid_until": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "bid_security_cash_account": {"$ref": "#/definitions/sourced"},
+        "submission_mode": {"$ref": "#/definitions/sourced"},
+        "submission_deadline": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "opening_datetime": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "domestic_preference_method": {"$ref": "#/definitions/sourced"},
+        "evaluation_adjustments": {"$ref": "#/definitions/sourced"},
+        "quantity_variation_pct": {"$ref": "#/definitions/sourced"},
+        "cost_estimate_npr": {"$ref": "#/definitions/sourced", "x-critical": true},
+        "performance_security": {"$ref": "#/definitions/sourced"},
+        "delivery_or_completion_schedule": {"$ref": "#/definitions/sourced"},
+        "payment_terms": {"$ref": "#/definitions/sourced"},
+        "warranty_or_defects_liability": {"$ref": "#/definitions/sourced"},
+        "liquidated_damages": {"$ref": "#/definitions/sourced"}
+      }
+    },
+    "qualification": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "criterion": {
+            "enum": [
+              "litigation",
+              "net_worth",
+              "avg_annual_turnover",
+              "financial_resources",
+              "general_experience",
+              "specific_experience",
+              "technical_experience",
+              "production_capacity",
+              "personnel",
+              "equipment",
+              "registration",
+              "vat_pan",
+              "tax_clearance",
+              "other"
+            ]
+          },
+          "description": {"type": "string"},
+          "threshold_npr": {"type": "number"},
+          "years": {"type": "integer"},
+          "contracts": {"type": "integer"},
+          "jv_rule": {"type": "string"},
+          "form": {"type": "string"},
+          "quote": {"type": "string"},
+          "file_id": {"type": "string"},
+          "page": {"type": "integer"},
+          "bbox": {"$ref": "#/definitions/bbox"}
+        }
+      }
+    },
+    "boq": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "section": {"type": "string"},
+          "item_no": {"type": "string"},
+          "description": {"type": "string"},
+          "qty": {"type": "number"},
+          "unit": {"type": "string"},
+          "spec_text": {"type": "string"},
+          "delivery_days": {"type": "integer"},
+          "file_id": {"type": "string"},
+          "page": {"type": "integer"}
+        }
+      }
+    },
+    "required_forms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "category": {"enum": ["form", "certificate", "security", "authorization", "financial", "technical", "other"]},
+          "mandatory": {"type": "boolean"},
+          "clause": {"type": "string"},
+          "file_id": {"type": "string"},
+          "page": {"type": "integer"},
+          "quote": {"type": "string"}
+        }
+      }
+    }
+  }
+}

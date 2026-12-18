@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TenderFlow AI — Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
+</head>
+<body>
+  <header class="topbar">
+    <a href="/" style="display:inline-flex; align-items:center; gap:0.5rem;">
+      <img src="/static/favicon.svg" alt="TenderFlow AI" width="24" height="24" style="border-radius:6px;">
+      <span>TenderFlow AI</span>
+    </a>
+    <div class="topbar-meta">
+      <a class="btn btn-sm" href="/calendar">Calendar</a>
+      <a class="btn btn-sm" href="/company">Company Profile</a>
+      <span>OpenAI Monthly Spend: <strong>${{ "%.4f"|format(spend.total_cost_usd) }}</strong> / ${{ "%.2f"|format(monthly_cap) }}</span>
+      <span class="badge {{ 'badge-verified' if has_openai_key else 'badge-warning' }}">
+        {{ "OpenAI Key Set" if has_openai_key else "Offline Mode (No OPENAI_API_KEY)" }}
+      </span>
+    </div>
+  </header>
+
+  <main class="container grid-dash">
+    <section class="card" aria-labelledby="upload-heading">
+      <h2 id="upload-heading">Upload NCB Tender Documents</h2>
+      <p class="muted">Upload one or multiple files (Volume I/II/III PDFs, BOQ Excel, or Word .docx) for a single tender.</p>
+      <form id="upload-form" action="/tenders/create" method="POST" enctype="multipart/form-data" aria-labelledby="upload-heading">
+        <div class="field-group">
+          <label for="tender-title">Tender Title</label>
+          <input type="text" id="tender-title" name="title" required placeholder="e.g., Inaruwa Substation 220kV">
+        </div>
+        <div class="field-group">
+          <label for="tender-ifb">IFB / Contract No. (optional)</label>
+          <input type="text" id="tender-ifb" name="ifb_number" placeholder="e.g., GOD/2082/083-11">
+        </div>
+        <div class="field-group">
+          <label for="tender-purchaser">Procuring Entity / Agency (optional)</label>
+          <input type="text" id="tender-purchaser" name="purchaser" placeholder="e.g., Nepal Electricity Authority">
+        </div>
+        <div class="field-group">
+          <label for="file-role">Initial File Role</label>
+          <select id="file-role" name="role">
+            <option value="primary">Primary Bidding Document (Vol I/II/III)</option>
+            <option value="boq">BOQ / Price Schedule</option>
+            <option value="supporting">Supporting Specification / Annex</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="run-llm">Extraction Mode</label>
+          <select id="run-llm" name="run_llm">
+            <option value="auto">Hybrid (Local Parse + OpenAI if key set)</option>
+            <option value="off">Local Deterministic Parse &amp; Audit Only</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="tender-files">Select File(s) (.pdf, .docx, .xlsx)</label>
+          <input type="file" id="tender-files" name="files" multiple required accept=".pdf,.docx,.xlsx,.xls">
+        </div>
+        <button type="submit" id="upload-submit-btn" class="btn btn-primary">Upload &amp; Process Tender</button>
+        <div id="upload-progress-panel" class="progress-panel" hidden>
+          <label for="upload-progress" id="upload-progress-label">Uploading and processing tender...</label>
+          <progress id="upload-progress" max="100"></progress>
+          <p id="upload-stage-text" class="muted"></p>
+        </div>
+        <div id="upload-error-box" class="alert-error-box" role="alert" hidden></div>
+        <div id="upload-live-region" class="visually-hidden" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="tenders-heading">
+      <h2 id="tenders-heading">Uploaded Tenders ({{ tenders|length }})</h2>
+      <search>
+        <form action="/" method="GET" class="search-bar">
+          <div class="field-group">
+            <label for="q">Search Title / IFB / Agency</label>
+            <input type="search" id="q" name="q" value="{{ q }}" placeholder="IFB or keyword...">
+          </div>
+          <div class="field-group">
+            <label for="status">Status</label>
+            <select id="status" name="status">
+              <option value="">All Statuses</option>
+              <option value="has_conflicts" {{ 'selected' if status_filter == 'has_conflicts' else '' }}>Has Conflicts</option>
+              <option value="needs_review" {{ 'selected' if status_filter == 'needs_review' else '' }}>Needs Review</option>
+              <option value="verified" {{ 'selected' if status_filter == 'verified' else '' }}>Verified</option>
+              <option value="pending" {{ 'selected' if status_filter == 'pending' else '' }}>Pending</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="category">Category</label>
+            <select id="category" name="category">
+              <option value="">All Categories</option>
+              <option value="goods" {{ 'selected' if category_filter == 'goods' else '' }}>Goods NCB</option>
+              <option value="works_plant" {{ 'selected' if category_filter == 'works_plant' else '' }}>Works / Plant NCB</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="sort">Sort By</label>
+            <select id="sort" name="sort">
+              <option value="deadline" {{ 'selected' if sort == 'deadline' else '' }}>Nearest Deadline</option>
+              <option value="updated" {{ 'selected' if sort == 'updated' else '' }}>Recently Updated</option>
+            </select>
+          </div>
+          <button type="submit" class="btn">Filter</button>
+          {% if q or status_filter or category_filter or sort != 'deadline' %}
+          <a href="/" class="btn">Reset</a>
+          {% endif %}
+        </form>
+      </search>
+
+      {% set cat_labels = {'goods': 'Goods NCB', 'works_plant': 'Works / Plant NCB', 'unknown': 'Unknown'} %}
+      {% set reg_labels = {'average_bid_2083': 'Average Bid (2083)', 'legacy_lowest_evaluated': 'Lowest Evaluated', 'unknown': 'Regime Unknown'} %}
+      {% set status_labels = {'has_conflicts': 'Has Conflicts', 'needs_review': 'Needs Review', 'verified': 'Verified', 'pending': 'Pending'} %}
+
+      <div tabindex="0" role="region" aria-labelledby="tenders-heading" class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Tender &amp; IFB</th>
+              <th>Category &amp; Regime</th>
+              <th>Next Deadline</th>
+              <th>Ver / Files</th>
+              <th>Status &amp; Alerts</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if not tenders %}
+            <tr>
+              <td colspan="6" class="muted">
+                {% if q or status_filter or category_filter %}
+                No tenders match your current search or filter criteria.
+                {% else %}
+                No tenders uploaded yet. Use the upload form to add your first NCB document.
+                {% endif %}
+              </td>
+            </tr>
+            {% endif %}
+            {% for t in tenders %}
+            <tr>
+              <th>
+                <a href="/tenders/{{ t.id }}">{{ t.title }}</a>
+                <div class="muted">{{ t.ifb_number or "IFB pending" }} &middot; {{ t.purchaser or "Agency pending" }}</div>
+              </th>
+              <td>
+                <div>{{ cat_labels.get(t.procurement_category, t.procurement_category) }}</div>
+                <div class="muted">{{ t.sbd_variant }} &middot; {{ reg_labels.get(t.regime, t.regime) }}</div>
+              </td>
+              <td>
+                {% if t.next_milestone %}
+                <div><strong>{{ t.next_milestone.label }}</strong></div>
+                <div class="muted">{{ t.next_milestone.date }} (BS {{ t.next_milestone.bs_date or "-" }})</div>
+                <div>
+                  <span class="badge {{ 'badge-error' if t.next_milestone.days_left <= 3 else ('badge-warning' if t.next_milestone.days_left <= 7 else 'badge-info') }}">{{ t.next_milestone.days_left }} day(s) left</span>
+                </div>
+                {% elif t.timeline_overdue %}
+                <span class="badge badge-error">All milestones passed</span>
+                {% else %}
+                <span class="muted">No timeline dates extracted</span>
+                {% endif %}
+              </td>
+              <td>v{{ t.current_version }} ({{ t.file_count }} {{ "file" if t.file_count == 1 else "files" }})</td>
+              <td>
+                <span class="badge badge-{{ t.review_status }}">{{ status_labels.get(t.review_status, t.review_status) }}</span>
+                {% if t.open_errors %}<div class="muted">{{ t.open_errors }} error(s)</div>{% endif %}
+                {% if t.open_warnings %}<div class="muted">{{ t.open_warnings }} warning(s)</div>{% endif %}
+                {% if t.readiness and not t.readiness.ready %}
+                <div class="muted">{{ t.readiness.hard_blockers|length }} blocking &middot; {{ t.readiness.review_blockers|length }} review item(s)</div>
+                {% endif %}
+              </td>
+              <td>
+                <div class="actions-row">
+                  <a class="btn btn-sm btn-primary" href="/tenders/{{ t.id }}">Review</a>
+                  <a class="btn btn-sm" href="/tenders/{{ t.id }}/export.xlsx">Excel</a>
+                  <a class="btn btn-sm" href="/tenders/{{ t.id }}/export.json">JSON</a>
+                  <form action="/tenders/{{ t.id }}/delete" method="POST" style="margin:0;" onsubmit="return confirm('Delete {{ t.title|e }} and its uploaded files?');">
+                    <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script>
+    (function () {
+      const form = document.getElementById("upload-form");
+      if (!form || !window.fetch || !window.FormData) return;
+
+      const submitBtn = document.getElementById("upload-submit-btn");
+      const progressPanel = document.getElementById("upload-progress-panel");
+      const progressEl = document.getElementById("upload-progress");
+      const stageText = document.getElementById("upload-stage-text");
+      const errorBox = document.getElementById("upload-error-box");
+      const liveRegion = document.getElementById("upload-live-region");
+
+      const stageMeta = {
+        queued: { pct: 10, label: "Queued for parsing..." },
+        parsing: { pct: 20, label: "Parsing PDF pages and text blocks..." },
+        ocr: { pct: 30, label: "Checking scanned pages..." },
+        extracting: { pct: 50, label: "Extracting IFB, BDS, and EQC fields..." },
+        boq: { pct: 75, label: "Extracting BOQ schedules and column roles..." },
+        auditing: { pct: 90, label: "Running Nepal procurement audit checks..." },
+        checklist: { pct: 95, label: "Building submission checklist..." },
+        completed: { pct: 100, label: "Completed! Opening Review UI..." },
+      };
+
+      form.addEventListener("submit", async (e) => {
+        if (!form.checkValidity()) return;
+        e.preventDefault();
+
+        const formData = new FormData(form);
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Processing...";
+        errorBox.hidden = true;
+        errorBox.textContent = "";
+        progressEl.removeAttribute("value");
+        stageText.textContent = "Uploading document bytes...";
+        progressPanel.hidden = false;
+
+        try {
+          const resp = await fetch("/tenders/create?background=1", {
+            method: "POST",
+            body: formData,
+          });
+          if (!resp.ok) {
+            throw new Error(`Upload failed (${resp.status})`);
+          }
+          const created = await resp.json();
+          const jobId = created.job_id;
+          const tenderId = created.tender_id;
+
+          const poll = async () => {
+            const jr = await fetch(`/api/jobs/${jobId}`, { cache: "no-store" });
+            if (!jr.ok) throw new Error(`Job status check failed (${jr.status})`);
+            const job = await jr.json();
+            const info = stageMeta[job.stage];
+            if (info) {
+              progressEl.value = info.pct;
+              const secs = job.elapsed_sec != null ? ` (${job.elapsed_sec}s)` : "";
+              stageText.textContent = `${info.label}${secs}`;
+            } else {
+              stageText.textContent = `Stage: ${job.stage || job.status}`;
+            }
+
+            if (job.status === "completed") {
+              progressEl.value = 100;
+              liveRegion.textContent = "Tender processing completed. Opening review page.";
+              window.location.assign(`/tenders/${job.tender_id || tenderId}`);
+              return;
+            }
+            if (job.status === "failed") {
+              throw new Error(job.error_text || "Processing failed");
+            }
+            window.setTimeout(poll, 1500);
+          };
+
+          window.setTimeout(poll, 800);
+        } catch (err) {
+          progressPanel.hidden = true;
+          errorBox.textContent = err && err.message ? err.message : "Upload failed.";
+          errorBox.hidden = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Upload & Process Tender";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

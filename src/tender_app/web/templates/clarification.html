@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pre-Bid Clarification Letter — TenderFlow AI</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css?v=3">
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex; align-items:center; gap:0.7rem; flex-wrap:wrap;">
+      <a href="/tenders/{{ tender.id }}">&larr; Back to Review</a>
+      <strong>Pre-Bid Clarification Letter Draft</strong>
+    </div>
+    <div class="topbar-meta">
+      <a class="btn btn-sm" href="/calendar?tender_id={{ tender.id }}">Calendar</a>
+      <a class="btn btn-sm btn-ok" href="/tenders/{{ tender.id }}/clarification.docx">Download Word (.docx)</a>
+    </div>
+  </header>
+
+  <main class="container" style="display:flex; flex-direction:column; gap:1rem;">
+    <section class="card">
+      <h2 style="margin-top:0;">{{ contract_title }}</h2>
+      <p class="muted" style="margin:0.2rem 0;">
+        <strong>To:</strong> {{ purchaser }} &middot;
+        <strong>IFB No.:</strong> {{ ifb_number }} &middot;
+        <strong>From:</strong> {{ company_name }} (PAN/VAT: {{ company_pan }}) &middot;
+        <strong>Date:</strong> {{ today_ad }}{% if today_bs %} ({{ today_bs }} BS){% endif %}
+      </p>
+      {% if clarification_cutoff %}
+      <p class="muted" style="margin:0.35rem 0 0;">
+        <strong>Estimated Clarification Cutoff:</strong> {{ clarification_cutoff.date }}{% if clarification_cutoff.bs_date %} ({{ clarification_cutoff.bs_date }} BS){% endif %}
+      </p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Auto-Generated Clarification Queries ({{ queries|length }})</h2>
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>S.N.</th>
+              <th>Severity</th>
+              <th>Clause / Ref</th>
+              <th>Page</th>
+              <th>Clarification Query</th>
+              <th>Requested Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if not queries %}
+            <tr><td colspan="6" class="muted">No open conflicts, warnings, or missing critical fields detected for this version.</td></tr>
+            {% endif %}
+            {% for q in queries %}
+            <tr>
+              <td>{{ q.sn }}</td>
+              <td><span class="badge badge-{{ q.severity }}">{{ q.severity }}</span></td>
+              <td>{{ q.reference }}</td>
+              <td>{{ q.page }}</td>
+              <td>{{ q.question }}</td>
+              <td class="muted">{{ q.requested_action }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

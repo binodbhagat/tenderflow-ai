@@ -1,0 +1,98 @@
+# Versioned rules for Goods procurement, NCB (Nepal).
+# Source: the two PPMO standard bidding documents (SBDs) supplied by the user, read clause by clause.
+# Every rule carries the SBD clause it comes from. Rules marked VERIFY need checking against the
+# official PPA 2063 (2nd amendment 2083) / PPR 2064 (16th amendment 2083) text before production use.
+
+regimes:
+  legacy_lowest_evaluated:
+    detect_any: ["lowest evaluated substantially responsive bid", "determine the lowest evaluated"]
+    applies_to_sbd: "Goods NCB 1S2E (with qualification), revised May 2026 (file A)"
+    note: "Pre-amendment text. PPMO issued a newer 'With Qualification Requirement' revision on 25 Bhadau 2083; get that version before relying on this regime."
+  average_bid_2083:
+    detect_any: ["closest to the Average Bid Price"]
+    applies_to_sbd: "Goods NCB 1S1E (without qualification), dated 12 Aug 2026 (file B)"
+
+selection:
+  average_bid_2083:
+    clause: "ITB 36.1, 36.3, 36.8, 37.1-37.3 (file B)"
+    steps:
+      - "Evaluate each substantially responsive bid (arithmetic fixes ITB 34.1, discounts, non-material deviations, BDS 36.3(e) adjustments, margin of preference ITB 35)."
+      - "Reject as non-responsive any evaluated price MORE THAN 30% below the cost estimate (ITB 36.3)."
+      - "Average Bid Price = mean of the remaining substantially responsive bid prices."
+      - "Select the bid closest to the average AND not substantially higher than the cost estimate."
+      - "Tie on distance: choose the bid BELOW the average (ITB 36.1). Identical prices: draw of lots in front of bidders (ITB 36.8)."
+      - "Post-qualify the selected bidder; if it fails, go to the next closest bid (ITB 37.3)."
+      - "If all bids are substantially above the estimate, the purchaser may negotiate a lump-sum discount with the bidder closest to the estimate (ITB 36.7)."
+    open_questions:
+      - "Is the 30%-below-estimate rejection applied before computing the average (the SBD text implies yes)? VERIFY with PPMO."
+      - "'Substantially higher than the cost estimate' has no numeric definition in the SBD. VERIFY."
+  legacy_lowest_evaluated:
+    clause: "ITB 38.1, 38.7, 38.8, 40.1 (file A)"
+    steps:
+      - "Lowest evaluated substantially responsive bid wins, then post-qualification."
+      - "Equal lowest prices: draw system per BDS."
+
+performance_security:
+  average_bid_2083:
+    clause: "ITB 42.1, GCC 17.1 (file B)"
+    percent_of_bid_price: 5            # bid price WITHOUT VAT but including provisional sums
+    due_days_after_award_notice: 15
+  legacy_lowest_evaluated:
+    clause: "ITB 43.1, GCC 17.1 (file A)"
+    rule: "5% of bid price if bid is up to 15% below cost estimate; otherwise ((0.85*CE - BP)*0.5) + 5% of BP"
+    due_days_after_award_notice: 15
+  foreign_bank: "must be counter-guaranteed by a Nepali commercial bank / eligible FI"
+
+bid_security:
+  clause: "BDS ITB 21.1, ITB 21.2, 21.3 (both files)"
+  percent_of_estimate_min: 2
+  percent_of_estimate_max: 3           # of estimate excluding VAT and contingency, including PS
+  validity_days_beyond_bid_validity: 30
+  forms_accepted: ["unconditional bank guarantee (commercial bank / eligible FI)", "cash deposit voucher in purchaser's account"]
+  e_submission: "scanned copy must be uploaded; details must match the original or the bid is non-responsive (ITB 21.1, 21.3)"
+  foreign_bank: "must be counter-guaranteed by a Nepali commercial bank / eligible FI"
+  shorter_validity: "rejected as non-responsive"
+
+bid_validity:
+  clause: "BDS ITB 20.1"
+  allowed_days: [90, 120]
+  note: "Start date differs between documents (bid opening vs submission deadline). Always extract the 'validity_from' wording from the tender itself. 2083 amendment guides mention 90 days up to NPR 50 crore, 120 above: VERIFY."
+
+timeline:
+  clarification_request_min_days_before_deadline: 10     # BDS ITB 8.1
+  letter_of_intent_within_days_of_selection: 7           # ITB 41.1 (file B) / 42.1 (file A)
+  complaint_window_days_after_intent: 7                  # ITB 41.2 / 42.2
+  sign_after_award_notice_days: 15                       # ITB 41.2
+  holiday_rule: "If last day falls on a purchaser's public holiday, next working day, same time/place (BDS ITB 24.1)"
+  notice_period_days: {ncb_first: 21, ncb_rebid: 7, third_call: 3, icb_first: 30, icb_rebid: 15}  # PPA 2nd amendment 2083, VERIFY against Act PDF
+
+arithmetic:
+  clause: "ITB 34.1 (file B) / 36.1 (file A)"
+  unit_price_prevails: true
+  exception: "obvious decimal-point misplacement: total as quoted governs, unit price is corrected"
+  digits_vs_words: "words prevail is NOT stated in the excerpt read; extract the clause before coding. VERIFY."
+
+award_variations:
+  quantity_increase_max_percent: 15      # BDS ITB 40.1/41.1 (default text, tender may override)
+  quantity_decrease_max_percent: 15
+  complaint_deposit: "1% of quoted bid price (file B BDS 44.9). File A: 10% of bid security (vs ITB 27.8) or 1% of bid (vs ITB 42.1)."
+  complaint_threshold_npr: 20000000      # BDS ITB 44.3 / 45.3 value as printed in the SBD
+
+eligibility_1S1E:                         # file B, Section III 2.1
+  conflict_of_interest: "Letter of Bid"
+  not_debarred: "Letter of Bid; list at blacklist site named in BDS ITB 4.4"
+  govt_owned_entity: "Letter of Bid; ELI-1, ELI-2"
+  un_eligibility: "Letter of Bid"
+  nationality: "Letter of Bid; ELI-1, ELI-2 with attachments"
+  documents_domestic_bidder: ["Firm/company registration certificate", "Business registration licence", "VAT and PAN registration certificate", "Tax clearance certificate / tax return evidence / extension evidence for the F/Y"]
+  jv_max_partners_gon_funded: 3
+
+qualification_1S2E:                       # file A, Section III 2.2-2.4 (verify against the newer revision)
+  litigation: "pending litigation must not exceed 50% of net worth"
+  historical_financials: {years: "1 to 3 (tender-specific)", net_worth_positive_last_year: true, form: "FIN-1"}
+  average_annual_turnover: {min_percent_of_estimate: "60 to 80 (ex-VAT, incl PS)", period_years: 3, jv: {each_partner_min: "25%", one_partner_min: "40%"}, form: "FIN-2", note: "net of VAT, adjusted to present value with NRB wholesale price index"}
+  financial_resources: {min_percent_of_estimate: "50 to 80", jv: {each_partner_min: "25%", one_partner_min: "40%"}, form: "FIN-3"}
+  general_experience: {years: "1 to 3", form: "EXP-1"}
+  specific_experience: {contracts: "1 to 3 within last 3 years", min_percent_of_estimate: "60 to 80", form: "EXP-2"}
+  technical_experience_optional: {form: "EXP-3"}
+  production_capacity: {form: "EXP-4"}
