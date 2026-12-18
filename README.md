@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>Global Tender Document Extraction, Verification, BOQ Mirroring &amp; Bid Automation</strong><br/>
-  Turn complex multi-volume PDF/Word/Excel bidding documents into structured, verified, audit-ready workflows.
+  <strong>Nepal PPMO Tender Process (NCB) — Document Extraction, Verification, BOQ Mirroring &amp; Bid Automation</strong><br/>
+  Built specifically for Nepal Public Procurement Monitoring Office (PPMO) National Competitive Bidding (NCB) workflows — turn multi-volume PDF/Word/Excel bid documents into structured, verified, audit-ready packages.
 </p>
 
 <p align="center">

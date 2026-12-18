@@ -1,7 +1,7 @@
 [project]
 name = "tenderflow-ai"
 version = "0.2.0"
-description = "TenderFlow AI: Global Tender Document Extraction, Verification, BOQ Mirroring & Bid Automation Platform"
+description = "TenderFlow AI: Nepal PPMO Tender Process (NCB) Document Extraction, Verification, BOQ Mirroring & Bid Automation"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115.0",

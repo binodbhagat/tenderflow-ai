@@ -13,5 +13,5 @@
   <circle cx="46" cy="46" r="10" fill="#16A34A" stroke="#ffffff" stroke-width="2.5"/>
   <path d="m41.8 46 2.9 2.9L50.8 42.8" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="82" y="39" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="30" font-weight="800" fill="#0F172A">TenderFlow <tspan fill="#0284C7">AI</tspan></text>
-  <text x="83" y="57" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#475569">Global Tender Document Extraction &amp; Bid Automation</text>
+  <text x="83" y="57" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12" font-weight="500" fill="#475569">Nepal PPMO Tender Process (NCB) &amp; Bid Automation</text>
 </svg>
