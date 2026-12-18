@@ -48,6 +48,10 @@ def build_forms_pack_context(
         "company_name": _val_or_verify(profile.get("legal_name"), "Bidder Legal Name"),
         "registration_no": _val_or_verify(profile.get("registration_no"), "Company Registration No."),
         "pan_vat": _val_or_verify(profile.get("pan_vat"), "PAN/VAT No."),
+        "company_address": _val_or_verify(profile.get("address"), "Office Address"),
+        "signatory_name": _val_or_verify(profile.get("signatory_name"), "Authorized Signatory"),
+        "signatory_designation": _val_or_verify(profile.get("signatory_designation"), "Signatory Designation"),
+        "bank_name_branch": _val_or_verify(profile.get("bank_name_branch"), "Issuing Bank Name & Branch"),
         "purchaser": _val_or_verify(fields.get("purchaser") or tender.get("purchaser"), "Procuring Entity"),
         "ifb_number": _val_or_verify(fields.get("ifb_number") or tender.get("ifb_number"), "IFB / Contract No."),
         "tender_title": _val_or_verify(fields.get("tender_title") or tender.get("title"), "Contract Title"),
@@ -120,12 +124,12 @@ def export_forms_pack_zip(
         f"(d) We have attached a Bid Security in the amount of NPR {v['bid_security_amount_npr']} (valid: {v['bid_security_valid_until']}).\n"
         "(e) We understand this Bid, together with your written acceptance, shall constitute a binding contract."
     )
-    d1.add_paragraph(f"\nAuthorized Signature: _______________________\nName & Title: [VERIFY: Authorized Signatory]\nFor and on behalf of: {v['company_name']}")
+    d1.add_paragraph(f"\nAuthorized Signature: _______________________\nName: {v['signatory_name']} ({v['signatory_designation']})\nFor and on behalf of: {v['company_name']}")
 
     # 2. Bank Bid Security Request Letter
     d2 = _new_styled_doc("REQUEST FOR ISSUANCE OF BID SECURITY (BANK GUARANTEE)", v["company_name"], v["pan_vat"])
     d2.add_paragraph(date_line)
-    d2.add_paragraph("To,\nThe Branch Manager,\n[VERIFY: Issuing Bank Name & Branch]")
+    d2.add_paragraph(f"To,\nThe Branch Manager,\n{v['bank_name_branch']}")
     d2.add_paragraph(
         f"Subject: Request to Issue Bid Security Guarantee — IFB No. {v['ifb_number']}\n\n"
         f"We request your bank to issue a Bid Security Bank Guarantee on behalf of {v['company_name']} "

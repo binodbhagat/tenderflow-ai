@@ -25,6 +25,12 @@ _PROFILE_KEYS = (
     "turnover_3",
     "similar_contracts_count",
     "largest_similar_contract_npr",
+    "address",
+    "phone",
+    "email",
+    "signatory_name",
+    "signatory_designation",
+    "bank_name_branch",
 )
 
 

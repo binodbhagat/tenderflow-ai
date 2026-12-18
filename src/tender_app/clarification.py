@@ -166,6 +166,11 @@ def build_clarification_data(
         "today_bs": _bs_date(today),
         "company_name": profile.get("legal_name") or "[Bidder Legal Name]",
         "company_pan": profile.get("pan_vat") or "[PAN/VAT No.]",
+        "company_address": profile.get("address") or "",
+        "company_phone": profile.get("phone") or "",
+        "company_email": profile.get("email") or "",
+        "signatory_name": profile.get("signatory_name") or "[Authorized Signatory Name]",
+        "signatory_designation": profile.get("signatory_designation") or "[Designation]",
         "purchaser": str(purchaser),
         "ifb_number": str(ifb_no),
         "contract_title": str(contract_title),
@@ -199,7 +204,9 @@ def export_clarification_docx(
     r.bold = True
     r.font.size = Pt(13)
     r.font.color.rgb = RGBColor(0x1E, 0x3A, 0x5F)
-    p_sub = doc.add_paragraph(f"PAN/VAT: {ctx['company_pan']}  |  Ref: [Outgoing Letter Ref.]")
+    contact_parts = [p for p in (ctx["company_address"], ctx["company_phone"], ctx["company_email"]) if p]
+    contact_line = f"PAN/VAT: {ctx['company_pan']}" + (f"  |  {'  |  '.join(contact_parts)}" if contact_parts else "")
+    p_sub = doc.add_paragraph(f"{contact_line}  |  Ref: [Outgoing Letter Ref.]")
     p_sub.runs[0].font.size = Pt(9.5)
 
     doc.add_paragraph(
@@ -260,7 +267,9 @@ def export_clarification_docx(
         "We kindly request your written response / addendum through the PPMO e-GP portal "
         "(www.bolpatra.gov.np/egp) at your earliest convenience so we can prepare a responsive bid."
     )
-    doc.add_paragraph("\nYours faithfully,\n\n____________________________\n[Authorized Signatory Name]\n[Designation]\n" + ctx["company_name"])
+    doc.add_paragraph(
+        f"\nYours faithfully,\n\n____________________________\n{ctx['signatory_name']}\n{ctx['signatory_designation']}\n{ctx['company_name']}"
+    )
 
     doc.save(str(out_path))
     return out_path

@@ -87,6 +87,12 @@ _PROFILE_LABELS = {
     "turnover_3": "Annual turnover — two years ago (NPR)",
     "similar_contracts_count": "Similar contracts completed (number)",
     "largest_similar_contract_npr": "Largest similar contract value (NPR)",
+    "address": "Registered office address (e.g., Kathmandu, Nepal)",
+    "phone": "Contact phone number",
+    "email": "Official email address",
+    "signatory_name": "Authorized signatory full name",
+    "signatory_designation": "Authorized signatory designation",
+    "bank_name_branch": "Preferred issuing bank & branch (for Bid Security)",
 }
 
 
